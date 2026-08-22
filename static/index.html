@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Policy Detective — Browser Agent Console</title>
+    <meta name="description" content="Autonomous browser agent investigating policies, rules, and eligibility using Webcmd and Groq.">
+    <!-- Modern Google Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- TOP HEADER -->
+        <header class="app-header">
+            <div class="header-left">
+                <div class="brand-badge">
+                    <span class="icon">🕵️</span>
+                    <div>
+                        <h1 class="brand-title">POLICY DETECTIVE</h1>
+                        <p class="brand-subtitle">Autonomous Browser Agent • Webcmd Runtime • Explore → Learn → Reuse</p>
+                    </div>
+                </div>
+            </div>
+            <div class="header-right">
+                <div id="status-badge" class="status-indicator status-ready">
+                    <span class="status-dot"></span>
+                    <span id="status-text">AGENT READY</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- INPUT / CONTROL PANEL -->
+        <section class="control-panel card">
+            <form id="investigate-form" class="form-grid">
+                <div class="form-group url-group">
+                    <label for="website-url">Target Website URL</label>
+                    <div class="input-with-icon">
+                        <span class="input-icon">🌐</span>
+                        <input type="url" id="website-url" placeholder="https://example.com" value="https://example.com" required>
+                    </div>
+                </div>
+
+                <div class="form-group question-group">
+                    <label for="policy-question">Policy / Rules / Refund Question</label>
+                    <div class="input-with-icon">
+                        <span class="input-icon">❓</span>
+                        <input type="text" id="policy-question" placeholder="e.g. Can I use this domain in documentation examples without permission?" value="Can I use this domain in documentation examples without permission?" required>
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" id="btn-submit" class="btn-primary">
+                        <span class="btn-icon">🔍</span>
+                        <span id="btn-label">START INVESTIGATION</span>
+                    </button>
+                    <button type="button" id="btn-reset-memory" class="btn-secondary" title="Clear application workflow cache">
+                        <span>🔄 Reset Memory</span>
+                    </button>
+                </div>
+
+            </form>
+
+            <!-- Preset Scenario Chips -->
+            <div class="preset-chips">
+                <span class="chips-label">Quick Scenarios:</span>
+                <button type="button" class="chip" data-url="https://example.com" data-q="Can I use this domain in documentation examples without asking for permission?">
+                    📄 Documentation Policy
+                </button>
+                <button type="button" class="chip" data-url="https://example.com" data-q="What is the privacy and data protection policy?">
+                    🔒 Privacy & Data
+                </button>
+                <button type="button" class="chip" data-url="https://example.com" data-q="What is the cancellation and full refund fee policy?">
+                    💰 Refund & Cancellation
+                </button>
+                <button type="button" class="chip" data-url="https://example.com" data-q="What are the eligibility requirements and rules?">
+                    🎓 Eligibility & Rules
+                </button>
+            </div>
+        </section>
+
+        <!-- MAIN DASHBOARD (Visible upon start or initial empty state) -->
+        <main class="dashboard-grid">
+            <!-- LEFT COLUMN: INVESTIGATION ENGINE TRACE -->
+            <div class="column left-col">
+                <!-- Agent Activity Card -->
+                <div class="card agent-activity-card">
+                    <div class="card-header">
+                        <div class="header-title">
+                            <span class="card-icon">⚡</span>
+                            <h2>Agent Live State</h2>
+                        </div>
+                        <div id="step-counter" class="step-pill">Step 0 / 6</div>
+                    </div>
+                    <div class="agent-activity-body">
+                        <div class="state-row">
+                            <span class="label">Current Action:</span>
+                            <span id="curr-action" class="badge-action">IDLE</span>
+                        </div>
+                        <div class="state-row">
+                            <span class="label">Target:</span>
+                            <span id="curr-target" class="code-val">—</span>
+                        </div>
+                        <div class="state-row">
+                            <span class="label">Reasoning:</span>
+                            <span id="curr-reason" class="text-val">Awaiting investigation start...</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Investigation Trace Card -->
+                <div class="card trace-card">
+                    <div class="card-header">
+                        <div class="header-title">
+                            <span class="card-icon">📜</span>
+                            <h2>Investigation Trace</h2>
+                        </div>
+                        <span id="trace-count" class="count-pill">0 Steps</span>
+                    </div>
+                    <div id="trace-container" class="trace-feed">
+                        <!-- Initial Empty State -->
+                        <div id="trace-empty" class="empty-trace">
+                            <div class="empty-icon">🧭</div>
+                            <p class="empty-title">Investigation Feed Standby</p>
+                            <p class="empty-desc">Enter a website and click <strong>Start Investigation</strong> to watch the browser agent navigate and gather policy evidence live.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recovery Manager Panel (Collapsible) -->
+                <div id="recovery-card" class="card recovery-card hidden">
+                    <div class="card-header">
+                        <div class="header-title">
+                            <span class="card-icon">↻</span>
+                            <h2>Recovery Manager Ladder</h2>
+                        </div>
+                        <span id="recovery-status-pill" class="badge-recovery">Active</span>
+                    </div>
+                    <div class="recovery-body">
+                        <div class="ladder-grid">
+                            <div class="ladder-step" id="rec-1"><span class="step-num">1</span> Retry</div>
+                            <div class="ladder-step" id="rec-2"><span class="step-num">2</span> Browser Escalation</div>
+                            <div class="ladder-step" id="rec-3"><span class="step-num">3</span> Site Search</div>
+                            <div class="ladder-step" id="rec-4"><span class="step-num">4</span> Related Links</div>
+                            <div class="ladder-step" id="rec-5"><span class="step-num">5</span> Document / PDF</div>
+                            <div class="ladder-step" id="rec-6"><span class="step-num">6</span> Re-plan (Groq)</div>
+                            <div class="ladder-step" id="rec-7"><span class="step-num">7</span> Unable to Verify</div>
+                        </div>
+                        <div id="recovery-log" class="recovery-log-box"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RIGHT COLUMN: VERDICT, CONDITIONS, EVIDENCE, MEMORY -->
+            <div class="column right-col">
+                <!-- Verdict Card -->
+                <div class="card verdict-card">
+                    <div class="card-header">
+                        <div class="header-title">
+                            <span class="card-icon">⚖️</span>
+                            <h2>Policy Verdict</h2>
+                        </div>
+                        <div id="confidence-badge" class="confidence-pill conf-none">CONFIDENCE: —</div>
+                    </div>
+                    <div class="verdict-body">
+                        <div id="verdict-badge" class="verdict-banner verdict-standby">STANDBY</div>
+                        <p id="verdict-explanation" class="verdict-text">Run an investigation to evaluate policy rules and conditions against real website evidence.</p>
+
+                        <!-- Conditions Checklist (Visible for CONDITIONAL) -->
+                        <div id="conditions-panel" class="conditions-box hidden">
+                            <div class="sub-header">
+                                <span class="icon">📋</span> Mandatory Conditions & Restrictions
+                            </div>
+                            <ul id="conditions-list" class="checklist"></ul>
+                        </div>
+
+                        <!-- Actionable Next Step -->
+                        <div id="next-action-panel" class="next-action-box hidden">
+                            <div class="sub-header">
+                                <span class="icon">👉</span> Recommended Next Action
+                            </div>
+                            <p id="next-action-text" class="next-action-content"></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Verified Evidence Panel -->
+                <div class="card evidence-card">
+                    <div class="card-header">
+                        <div class="header-title">
+                            <span class="card-icon">📌</span>
+                            <h2>Grounded Evidence</h2>
+                        </div>
+                        <span id="evidence-count" class="count-pill">0 Items</span>
+                    </div>
+                    <div id="evidence-container" class="evidence-feed">
+                        <div id="evidence-empty" class="empty-state-mini">
+                            No evidence gathered yet.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Explore -> Learn -> Reuse Memory Card -->
+                <div class="card memory-card">
+                    <div class="card-header">
+                        <div class="header-title">
+                            <span class="card-icon">🧠</span>
+                            <h2>Workflow Memory (Explore → Learn → Reuse)</h2>
+                        </div>
+                        <span id="memory-badge" class="badge-memory memory-standby">Standby</span>
+                    </div>
+                    <div class="memory-body">
+                        <div class="memory-meta-grid">
+                            <div class="meta-item">
+                                <span class="m-label">Domain:</span>
+                                <span id="m-domain" class="m-val">—</span>
+                            </div>
+                            <div class="meta-item">
+                                <span class="m-label">Category:</span>
+                                <span id="m-cat" class="m-val">—</span>
+                            </div>
+                            <div class="meta-item">
+                                <span class="m-label">Workflow Status:</span>
+                                <span id="m-status" class="m-val">—</span>
+                            </div>
+                            <div class="meta-item">
+                                <span class="m-label">Reuse Count:</span>
+                                <span id="m-reuses" class="m-val">—</span>
+                            </div>
+                        </div>
+                        <div id="m-note" class="memory-note">
+                            Application memory caches navigation pathways for instant reuse on subsequent inquiries.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
