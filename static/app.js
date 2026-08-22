@@ -1,6 +1,6 @@
 // ==========================================================================
 // POLICY DETECTIVE - FRONTEND LOGIC & BACKEND API CLIENT
-// ==========================================================================
+// ============================================================================
 
 document.addEventListener('DOMContentLoaded', () => {
     // DOM Elements
@@ -13,29 +13,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const statusText = document.getElementById('status-text');
     const presetChips = document.querySelectorAll('.chip');
     const btnResetMemory = document.getElementById('btn-reset-memory');
-
-    // Reset Memory Handler
-    if (btnResetMemory) {
-        btnResetMemory.addEventListener('click', async () => {
-            try {
-                const res = await fetch('/api/memory/reset', { method: 'POST' });
-                const data = await res.json();
-                if (data.ok) {
-                    memoryBadge.className = 'badge-memory memory-standby';
-                    memoryBadge.textContent = 'Reset';
-                    mDomain.textContent = '—';
-                    mCat.textContent = '—';
-                    mStatus.textContent = 'Cleared';
-                    mReuses.textContent = '0';
-                    mNote.textContent = 'Application workflow cache was reset. Next search will perform full exploration.';
-                    alert('Application workflow memory has been reset successfully.');
-                }
-            } catch (err) {
-                console.error('Failed to reset memory:', err);
-            }
-        });
-    }
-
 
     // Agent State Elements
     const stepCounter = document.getElementById('step-counter');
@@ -72,12 +49,41 @@ document.addEventListener('DOMContentLoaded', () => {
     const mReuses = document.getElementById('m-reuses');
     const mNote = document.getElementById('m-note');
 
+    // Remove decorative emoji characters from the UI. This also protects
+    // dynamically-rendered results from reintroducing them.
+    stripEmojiFromDocument();
+
+    // Load persisted workflow memory whenever the page opens/reloads.
+    loadMemory();
+
+    // Reset Memory Handler
+    if (btnResetMemory) {
+        btnResetMemory.addEventListener('click', async () => {
+            btnResetMemory.disabled = true;
+            try {
+                const res = await fetch('/api/memory/reset', { method: 'POST' });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    throw new Error(data.error || 'Failed to reset memory');
+                }
+                updateMemoryPanel(null, true);
+                alert('Application workflow memory has been reset successfully.');
+            } catch (err) {
+                console.error('Failed to reset memory:', err);
+                alert(`Failed to reset memory: ${err.message}`);
+            } finally {
+                btnResetMemory.disabled = false;
+            }
+        });
+    }
+
     // Preset Scenario Chips Handler
     presetChips.forEach(chip => {
         chip.addEventListener('click', () => {
             inputUrl.value = chip.getAttribute('data-url');
             inputQuestion.value = chip.getAttribute('data-q');
             inputQuestion.focus();
+            loadMemory();
         });
     });
 
@@ -106,6 +112,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             renderResults(data.result, url, question);
+            // Reload from persistent storage so the UI reflects the actual
+            // saved workflow rather than a hard-coded frontend value.
+            await loadMemory();
+            stripEmojiFromDocument();
             setStatus('COMPLETE');
         } catch (err) {
             console.error('Investigation error:', err);
@@ -115,6 +125,72 @@ document.addEventListener('DOMContentLoaded', () => {
             setLoadingState(false);
         }
     });
+
+    async function loadMemory() {
+        try {
+            const response = await fetch('/api/memory', { cache: 'no-store' });
+            if (!response.ok) {
+                throw new Error(`Memory API returned ${response.status}`);
+            }
+
+            const memory = await response.json();
+            const domain = extractDomain(inputUrl.value.trim());
+            const category = guessCategory(inputQuestion.value.trim());
+            const domainRecords = memory && memory[domain] ? memory[domain] : {};
+
+            // Prefer the exact question category, then fall back to the most
+            // recently verified workflow for the selected domain.
+            let record = domainRecords[category] || null;
+            if (!record) {
+                record = Object.values(domainRecords)
+                    .filter(item => item && item.status === 'verified')
+                    .sort((a, b) => Number(b.last_verified || 0) - Number(a.last_verified || 0))[0] || null;
+            }
+
+            updateMemoryPanel(record, false);
+            return memory;
+        } catch (err) {
+            console.error('Failed to load workflow memory:', err);
+            memoryBadge.className = 'badge-memory memory-standby';
+            memoryBadge.textContent = 'Unavailable';
+            mStatus.textContent = 'Unavailable';
+            mNote.textContent = 'Could not load persistent workflow memory from the server.';
+            return null;
+        }
+    }
+
+    function updateMemoryPanel(record, wasReset) {
+        if (wasReset || !record) {
+            memoryBadge.className = 'badge-memory memory-standby';
+            memoryBadge.textContent = wasReset ? 'Reset' : 'No Saved Workflow';
+            mDomain.textContent = wasReset ? '—' : extractDomain(inputUrl.value.trim());
+            mCat.textContent = wasReset ? '—' : guessCategory(inputQuestion.value.trim());
+            mStatus.textContent = wasReset ? 'Cleared' : 'No Match';
+            mReuses.textContent = '0';
+            mNote.textContent = wasReset
+                ? 'Application workflow memory was reset. The next successful investigation can learn a new workflow.'
+                : 'No verified workflow is stored for the selected domain and category.';
+            return;
+        }
+
+        const successCount = Number(record.success_count || 1);
+        const reuseCount = Math.max(0, successCount - 1);
+
+        mDomain.textContent = record.domain || extractDomain(inputUrl.value.trim());
+        mCat.textContent = record.question_category || guessCategory(inputQuestion.value.trim());
+        mStatus.textContent = record.status || 'verified';
+        mReuses.textContent = String(reuseCount);
+
+        if (record.status === 'verified') {
+            memoryBadge.className = 'badge-memory memory-learned';
+            memoryBadge.textContent = 'Loaded';
+            mNote.textContent = `Loaded workflow ${record.workflow_id || ''} from persistent memory. ${record.path?.length || 0} navigation step(s) are available for reuse.`.trim();
+        } else {
+            memoryBadge.className = 'badge-memory memory-standby';
+            memoryBadge.textContent = 'Stale';
+            mNote.textContent = 'A stored workflow exists, but it is stale and will require fresh exploration.';
+        }
+    }
 
     function setStatus(status) {
         statusBadge.className = 'status-indicator';
@@ -141,7 +217,7 @@ document.addEventListener('DOMContentLoaded', () => {
             currAction.textContent = 'EXECUTING';
             currTarget.textContent = inputUrl.value;
             currReason.textContent = 'Browser agent navigating target domain and analyzing policy elements...';
-            traceContainer.innerHTML = '<div class="empty-trace"><div class="empty-icon">🔎</div><p class="empty-title">Agent Active</p><p class="empty-desc">Webcmd browser session running...</p></div>';
+            traceContainer.innerHTML = '<div class="empty-trace"><div class="empty-icon">Agent Active</div><p class="empty-title">Investigation in progress</p><p class="empty-desc">Webcmd browser session running...</p></div>';
         } else {
             btnLabel.textContent = 'START INVESTIGATION';
         }
@@ -210,7 +286,7 @@ document.addEventListener('DOMContentLoaded', () => {
             let logHtml = '';
             attempts.forEach(att => {
                 const strat = att.strategy;
-                logHtml += `<div>[Level ${att.level}] Strategy: <strong>${strat}</strong> -> ${att.reason}</div>`;
+                logHtml += `<div>[Level ${att.level}] Strategy: <strong>${escapeHtml(strat)}</strong> -> ${escapeHtml(att.reason || '')}</div>`;
                 const stepEl = document.getElementById(`rec-${att.level}`);
                 if (stepEl) stepEl.classList.add('active');
             });
@@ -257,20 +333,18 @@ document.addEventListener('DOMContentLoaded', () => {
         evidenceCount.textContent = `${evidence.length} Items`;
         if (evidence.length > 0) {
             evidenceContainer.innerHTML = '';
-            evidence.forEach((ev, idx) => {
+            evidence.forEach(ev => {
                 const card = document.createElement('div');
                 card.className = 'evidence-card-item';
                 const sourceUrl = ev.source_url || '#';
                 const sourceTitle = ev.source_title || 'Policy Source';
 
                 card.innerHTML = `
-                    <div class="evidence-claim">📌 ${escapeHtml(ev.claim || 'Policy Finding')}</div>
+                    <div class="evidence-claim">${escapeHtml(ev.claim || 'Policy Finding')}</div>
                     <div class="evidence-quote">"${escapeHtml(ev.evidence_text || '')}"</div>
                     <div class="evidence-footer">
                         <span>Source: <strong>${escapeHtml(sourceTitle)}</strong></span>
-                        <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener" class="source-link">
-                            Open Source ↗
-                        </a>
+                        <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener" class="source-link">Open Source</a>
                     </div>
                 `;
                 evidenceContainer.appendChild(card);
@@ -279,29 +353,26 @@ document.addEventListener('DOMContentLoaded', () => {
             evidenceContainer.innerHTML = '<div class="empty-state-mini">No direct evidence quotes could be extracted from page DOM.</div>';
         }
 
-        // 5. Render Memory (Explore -> Learn -> Reuse)
-        const domain = extractDomain(targetUrl);
-        mDomain.textContent = domain;
-        mCat.textContent = guessCategory(question);
-        mStatus.textContent = 'Verified ✓';
-
+        // 5. Render Memory from actual backend state.
         if (isReused) {
             memoryBadge.className = 'badge-memory memory-reused';
-            memoryBadge.textContent = '♻ Reused';
-            mReuses.textContent = 'Reused from Cache';
-            mNote.textContent = 'Successfully replayed remembered navigation workflow directly to policy destination.';
+            memoryBadge.textContent = 'Reused';
+            mNote.textContent = 'A verified navigation workflow was loaded from persistent memory and replayed before fresh policy verification.';
         } else {
             memoryBadge.className = 'badge-memory memory-learned';
-            memoryBadge.textContent = '🧭 Learned';
-            mReuses.textContent = '1 (Newly Saved)';
-            mNote.textContent = 'Discovered fresh path and saved reproducible navigation actions to memory.json.';
+            memoryBadge.textContent = 'Learned';
+            mNote.textContent = 'A fresh navigation path was discovered and saved to persistent workflow memory.';
         }
+
+        // Use the backend record after the investigation rather than guessing.
+        loadMemory();
+        stripEmojiFromDocument();
     }
 
     function renderError(errorMessage) {
         traceContainer.innerHTML = `
             <div class="empty-trace">
-                <div class="empty-icon">⚠</div>
+                <div class="empty-icon">Error</div>
                 <p class="empty-title">Investigation Interrupted</p>
                 <p class="empty-desc">${escapeHtml(errorMessage)}</p>
             </div>
@@ -327,6 +398,19 @@ document.addEventListener('DOMContentLoaded', () => {
         if (q.includes('privacy') || q.includes('data')) return 'privacy';
         if (q.includes('eligible') || q.includes('requirement')) return 'eligibility';
         return 'policy';
+    }
+
+    function stripEmojiFromDocument() {
+        // Remove common Unicode emoji/pictographic ranges while leaving normal
+        // punctuation, symbols, arrows, and application text intact.
+        const emojiPattern = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu;
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const nodes = [];
+        let node;
+        while ((node = walker.nextNode())) nodes.push(node);
+        nodes.forEach(textNode => {
+            textNode.nodeValue = textNode.nodeValue.replace(emojiPattern, '').replace(/\s{2,}/g, ' ');
+        });
     }
 
     function escapeHtml(str) {
