@@ -28,6 +28,7 @@ class TestPhase6Server(unittest.TestCase):
 
     def test_3_static_index_html(self):
         res = self.client.get("/")
+        self.addCleanup(res.close)
         self.assertEqual(res.status_code, 200)
         self.assertIn(b"POLICY DETECTIVE", res.data)
         self.assertIn(b"Investigation Trace", res.data)
