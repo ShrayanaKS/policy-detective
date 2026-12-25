@@ -1,149 +1,56 @@
-# 🕵️ Policy Detective
+# Policy Detective
 
-> **Autonomous Browser Agent for Policy, Eligibility & Refund Investigation**
-> Built with Webcmd + Groq API runtime + Application Workflow Memory
+![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB)
+[![Unit tests](https://github.com/ShrayanaKS/policy-detective/actions/workflows/tests.yml/badge.svg)](https://github.com/ShrayanaKS/policy-detective/actions/workflows/tests.yml)
 
----
+Ask a question about a public website and inspect the evidence behind the answer. Policy Detective uses Webcmd to navigate pages and presents the browser trace, source quotes and a verdict in a local Flask console.
 
-## ⚡ 10-Second Executive Summary
+**Can I request a refund?** A policy saying “You may request a refund within 14 days of purchase” makes the answer conditional. Without relevant evidence, the answer should stay unclear.
 
-**Policy Detective** investigates real websites to answer complex, natural-language policy questions (refunds, cancellations, eligibility, documentation permissions, and fee structures).
+![Console with the example.com documentation question and investigation trace](docs/console.jpg)
 
-Instead of scraping statically or hallucinating text, Policy Detective:
-1. **Navigates Real Websites** using **Webcmd** and Playwright browser sessions.
-2. **Reasons Autonomously** with the **Groq API** (`llama-3.3-70b-versatile`) while passing all actions through a strict **Action Validator**.
-3. **Extracts Grounded Evidence** with verifiable quotes, source URLs, and trace step references.
-4. **Delivers Explainable Verdicts** (`YES`, `NO`, `CONDITIONAL`, `UNCLEAR`) with mandatory conditions and actionable next steps.
-5. **Self-Heals via 7-Level Recovery** (Retry $\rightarrow$ Browser Escalation $\rightarrow$ Site Search $\rightarrow$ Related Links $\rightarrow$ PDF $\rightarrow$ Re-plan $\rightarrow$ Unclear).
-6. **Remembers Navigation Paths** with **Explore $\rightarrow$ Learn $\rightarrow$ Reuse** application workflow memory.
+## Try the verdict engine offline
 
----
+From a checkout, use Python 3.10+ and run the following commands in a POSIX shell.
 
-## 🏗️ System Architecture
-
-```
-                                USER / BROWSER UI
-                                        ↓
-                         [Flask REST API / Console UI]
-                                        ↓
-                        POLICY DETECTIVE ORCHESTRATOR
-                                        ↓
-                      [Explore → Learn → Reuse Memory]
-                                        ↓
-                   GROQ LLM DECISION LAYER (Free Tier API)
-                                        ↓
-                           STRICT ACTION VALIDATOR
-                                        ↓
-                           WEBCMD BROWSER RUNTIME
-                                        ↓
-                             LIVE TARGET WEBSITE
-                                        ↓
-                            ACCESSIBILITY SNAPSHOT
-                                        ↓
-                            EVIDENCE EXTRACTION
-                                        ↓
-                           POLICY VERDICT EVALUATION
-                                        ↓
-                        [7-LEVEL RECOVERY MANAGER]
-```
-
----
-
-## 🚀 Quickstart & Setup
-
-### 1. Prerequisites
-- **Python 3.10+** (Tested on 3.13)
-- **Node.js 18+** & npm
-- **Webcmd CLI** (`npm install -g @agentr/webcmd` or verified local installation)
-- **Webcmd Daemon**: Running locally (`webcmd daemon status`)
-
-### 2. Environment Configuration
-Create a `.env` file or export the following:
-```bash
-# Optional for live cloud reasoning (built-in anti-hallucination fallback engine active when unset)
-export GROQ_API_KEY="gsk_..."
-export GROQ_MODEL="llama-3.3-70b-versatile"
-```
-
-### 3. Verify Environment Health
-```bash
-python check_env.py
-```
-
-### 4. Launch Application Server
-```bash
-python server.py
-```
-Open your browser to: **`http://127.0.0.1:5000`**
-
----
-
-## 🧪 Comprehensive Test Suites
-
-```bash
-# Run all 47 unit tests across all 6 phases
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python demo.py
 python -m unittest discover -s tests
-
-# Run all 5 live end-to-end demo scenarios
-python -m unittest test_phase7_e2e_scenarios.py
 ```
 
----
+On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`. The [demo](demo.py) evaluates the same refund question twice using synthetic data. Look for **CONDITIONAL** with the 14-day quote and **UNCLEAR** with no evidence. It skips navigation and extraction and needs no API key.
 
-## 🎬 Live Hackathon Demo Scenarios (Ordered by Reliability)
+## Investigate a live page
 
-### Scenario 1: Normal Investigation (Fast & 100% Deterministic)
-- **Website URL**: `https://example.com`
-- **Question**: `Can I use this domain in documentation examples without permission?`
-- **What Happens**:
-  1. Agent creates Webcmd browser session.
-  2. Inspects homepage $\rightarrow$ clicks `Learn more` to visit IANA policy docs.
-  3. Extracts grounded sentence: *"This domain is for use in documentation examples without needing permission."*
-  4. Delivers **YES / PERMITTED** verdict with **HIGH** confidence.
-  5. Learns the navigation workflow into `memory.json`.
+1. Install Node.js and npm, then install the Webcmd CLI with `npm install -g @agentr/webcmd`. Check `webcmd daemon status` and ensure its browser runtime is ready.
+2. Optionally set `GROQ_API_KEY` in the server environment to enable cloud reasoning. Set `GROQ_MODEL` to override the default model. The server reads environment variables directly. Without a key it uses rules.
+3. Run `python check_env.py`, then `python server.py`. Open [the local console](http://127.0.0.1:5000).
+4. Leave the prefilled example.com question in place and select **Start Investigation**. Compare the quoted text against the linked page. Repeat the question to check whether a saved path is reused. Page content and results can change.
 
----
+Use public pages you have permission to access. Keep the server local. URLs and questions can appear in logs, and cloud reasoning can send questions and page content to Groq. **Reset Memory** clears saved workflows. Verify important decisions against the original policy.
 
-### Scenario 2: Explore $\rightarrow$ Learn $\rightarrow$ Reuse (Memory in Action)
-- **Website URL**: `https://example.com`
-- **Question 1**: `Can I use this domain in documentation examples without asking for permission?`
-  - *Result*: 🧭 **EXPLORE & LEARN** (Agent navigates $\rightarrow$ records 2-step workflow to `memory.json`).
-- **Question 2**: `What are the documentation rules for example domains?`
-  - *Result*: ♻ **REUSE** (Agent finds verified workflow $\rightarrow$ immediately replays path $\rightarrow$ freshly verifies live DOM $\rightarrow$ increments `success_count`).
+## How an investigation works
 
----
+```mermaid
+flowchart TD
+    UI[Flask console] --> Loop[Agent loop]
+    Loop <--> Memory[Saved navigation paths]
+    Loop --> Decision[Groq or rules] --> Validator[Action validator]
+    Validator --> Browser[Webcmd] --> Observation[Page observation]
+    Observation --> Evidence[Evidence extraction] --> Verdict[Verdict engine]
+    Observation --> Recovery[Recovery on failure] --> Loop
+    Verdict --> UI
+```
 
-### Scenario 3: Stale Workflow Recovery & Update
-- **Website URL**: `https://example.com`
-- **Question**: `What is the privacy and data protection policy?`
-- **What Happens**:
-  1. Replays remembered step $\rightarrow$ detects outdated/broken locator.
-  2. Escalates to **Recovery Manager Level 4 (Related Links)**.
-  3. Discovers `Privacy Policy` link $\rightarrow$ navigates to ICANN Data Protection.
-  4. Updates `memory.json` with the new working path.
+The [agent](agent/loop.py) coordinates navigation. The [recovery manager](recovery/manager.py) handles failed actions. The [verdict engine](verdict/engine.py) evaluates evidence for **YES**, **NO**, **CONDITIONAL** or **UNCLEAR**. Keyword rules can miss exceptions and negation. A saved route can also become stale.
 
----
+## Proposed roadmap
 
-### Scenario 4: Anti-Hallucination / UNCLEAR Handling
-- **Website URL**: `https://example.com`
-- **Question**: `What is the baggage weight allowance for international flights?`
-- **What Happens**:
-  1. Agent searches page for flight baggage rules.
-  2. Finds no valid flight policies on `example.com`.
-  3. Strictly outputs **UNCLEAR — INSUFFICIENT DATA** (zero hallucinations).
+- Add offline fixtures for policies that combine a refund deadline with excluded items.
+- Test route recovery when a policy link moves between visits.
+- Measure quote accuracy on a documented set of public policies and publish the evaluation method.
 
----
-
-## ⏱️ 60–90 Second Hackathon Pitch Flow
-
-1. **(0:00 - 0:15) The Problem & Proposition**:
-   - *"Policy pages, refund terms, and fine print are long and buried behind complex navigation. Policy Detective is an autonomous browser agent that navigates real sites to find grounded policy truths."*
-2. **(0:15 - 0:45) Live Investigation & Evidence**:
-   - Click **`Start Investigation`** on `https://example.com`.
-   - Point out the **Live Trace Feed**: *"Notice each step is executed through Webcmd with strict safety validation."*
-   - Point out the **Grounded Evidence**: *"It quotes the exact clause from the live DOM with a verifiable source link."*
-3. **(0:45 - 1:15) Recovery & Memory Differentiators**:
-   - Run a related question on the same domain: *"Watch the workflow memory badge turn to '♻ Reused' — it remembers verified pathways while ensuring fresh verification."*
-   - Highlight the **7-Level Recovery Ladder**: *"If a link breaks or navigation fails, the agent heals itself rather than quitting."*
-4. **(1:15 - 1:30) Closing & Trust**:
-   - *"Policy Detective produces grounded verdicts with verifiable evidence, explainable conditions, and zero hallucinations."*
+See [contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). This repository currently has no license file. Please obtain permission from the rights holders before reusing or distributing the code.
